@@ -1,0 +1,127 @@
+"""
+Download every discovered/failed NSQ PDF with a browser-like session: visit the
+alerts page first to capture any cookies CDSCO drops, then fetch each PDF with a
+full header set. Verifies the response is actually a PDF (CDSCO sometimes returns
+HTML error pages with 200 OK). Flips row to 'downloaded' on success, 'failed'
+with error_message otherwise.
+"""
+
+import hashlib
+import re
+import requests
+import psycopg2
+from pathlib import Path
+from urllib.parse import urljoin
+
+DB_DSN = "dbname=nsq user=nsq password=nsq host=localhost"
+PDF_DIR = Path("pdfs")
+TIMEOUT = 60
+REFERER = "https://cdsco.gov.in/opencms/opencms/en/Latest-Alerts/"
+
+BROWSER_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/pdf,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-IN,en-GB;q=0.9,en;q=0.8",
+    "Accept-Encoding": "gzip, deflate, br",
+    "Referer": REFERER,
+    "Upgrade-Insecure-Requests": "1",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "same-origin",
+    "Sec-Fetch-User": "?1",
+}
+
+
+def new_session():
+    s = requests.Session()
+    s.headers.update(BROWSER_HEADERS)
+    s.get(REFERER, timeout=TIMEOUT)
+    return s
+
+
+def target_path(source_type, source_period, url):
+    folder = PDF_DIR / source_type
+    folder.mkdir(parents=True, exist_ok=True)
+    if source_period:
+        name = f"{source_period.strftime('%Y-%m')}.pdf"
+    else:
+        name = f"{hashlib.sha256(url.encode()).hexdigest()[:12]}.pdf"
+    return folder / name
+
+
+def download_one(session, doc):
+    r = session.get(doc["url"], timeout=TIMEOUT)
+    r.raise_for_status()
+    ct = r.headers.get("Content-Type", "").lower()
+    # CDSCO's download_file_division.jsp returns an HTML page wrapping the real
+    # PDF in an iframe. Follow that one level of indirection.
+    if "pdf" not in ct:
+        body = r.text
+        if "html" in ct and "<iframe" in body.lower():
+            m = re.search(r"""<iframe[^>]+src=['"]([^'"]+)['"]""", body, re.I)
+            if not m:
+                raise RuntimeError("iframe wrapper present but no src found")
+            inner = urljoin(doc["url"], m.group(1))
+            r = session.get(inner, timeout=TIMEOUT, stream=True)
+            r.raise_for_status()
+            ct = r.headers.get("Content-Type", "").lower()
+            if "pdf" not in ct:
+                raise RuntimeError(f"iframe target returned content-type: {ct}")
+        else:
+            raise RuntimeError(f"unexpected content-type: {ct}")
+    path = target_path(doc["source_type"], doc["source_period"], doc["url"])
+    hasher = hashlib.sha256()
+    size = 0
+    with path.open("wb") as f:
+        for chunk in r.iter_content(chunk_size=8192):
+            if not chunk:
+                continue
+            f.write(chunk)
+            hasher.update(chunk)
+            size += len(chunk)
+    return path, hasher.hexdigest(), size
+
+
+def main():
+    conn = psycopg2.connect(DB_DSN)
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT id, source_type, title, url, source_period
+        FROM source_documents
+        WHERE status IN ('discovered', 'failed')
+        ORDER BY source_period DESC NULLS LAST
+    """)
+    rows = cur.fetchall()
+    print(f"download: {len(rows)} to fetch")
+
+    session = new_session()
+
+    for id_, source_type, title, url, period in rows:
+        doc = {"source_type": source_type, "url": url, "source_period": period}
+        try:
+            path, sha, size = download_one(session, doc)
+            cur.execute("""
+                UPDATE source_documents
+                SET status='downloaded', downloaded_at=now(),
+                    local_path=%s, sha256=%s, file_size_bytes=%s,
+                    error_message=NULL
+                WHERE id=%s
+            """, (str(path), sha, size, id_))
+            print(f"  + {source_type:<14} {period}  {size/1024:>6.1f} KB")
+        except Exception as e:
+            cur.execute("""
+                UPDATE source_documents
+                SET status='failed', error_message=%s
+                WHERE id=%s
+            """, (str(e), id_))
+            print(f"  ! {source_type:<14} {period}  FAIL: {str(e)[:60]}")
+        conn.commit()
+    conn.close()
+
+
+if __name__ == "__main__":
+    main()

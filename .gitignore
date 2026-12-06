@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Java / Maven
+target/
+*.class
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Env
+.env
+.env.*
+*.env
+
+# Project data (regenerated)
+pdfs/
+rows/
+logs/
+samples/*.pdf
+
+# OS
+.DS_Store
+Thumbs.db
