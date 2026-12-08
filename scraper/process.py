@@ -22,7 +22,7 @@ def main():
     conn = psycopg2.connect(DB_DSN)
     cur = conn.cursor()
     cur.execute("""
-        SELECT id, source_type, source_period, local_path, title
+        SELECT id, source_type, source_period, local_path, title, url
         FROM source_documents
         WHERE status = 'downloaded'
         ORDER BY source_period ASC NULLS LAST
@@ -30,7 +30,7 @@ def main():
     rows = cur.fetchall()
     print(f"process:  {len(rows)} to process")
 
-    for id_, source_type, period, local_path, title in rows:
+    for id_, source_type, period, local_path, title, url in rows:
 
         if not period:
             mark_failed(cur, id_, "missing source_period")
@@ -54,6 +54,7 @@ def main():
                     local_path,
                     period.strftime("%Y-%m-%d"),
                     "--source-type", source_type,
+                    "--source-url", url,
                 ],
                 capture_output=True, text=True, timeout=120,
             )

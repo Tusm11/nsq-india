@@ -1,0 +1,14 @@
+.venv/
+target/
+pdfs/
+logs/
+.idea/
+.vscode/
+.git/
+*.iml
+samples/*.pdf
+scraper/
+loader.py
+requirements.txt
+.env
+.env.*

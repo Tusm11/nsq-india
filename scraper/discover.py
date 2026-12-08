@@ -11,11 +11,13 @@ from bs4 import BeautifulSoup
 from datetime import datetime
 from urllib.parse import urljoin
 
-CDSCO_ALERTS_URL = "https://cdsco.gov.in/opencms/opencms/en/Latest-Alerts/"
+CDSCO_ALERTS_URL = "https://cdsco.gov.in/opencms/opencms/en/Alerts/"
 DB_DSN = "dbname=nsq user=nsq password=nsq host=localhost"
 
 NSQ_CENTRAL = re.compile(r"CDSCO\s+NSQ\s+ALERT.*?MONTH\s+OF\s+(\w+)[\s-]?(\d{4})", re.I)
 NSQ_STATE = re.compile(r"STATE\s+NSQ\s+ALERT.*?MONTH\s+OF\s+(\w+)[\s-]?(\d{4})", re.I)
+NSQ_OLD_DRUG_ALERT = re.compile(r"Drug\s+Alert\s+list\s+for\s+month\s+of\s+(\w+)[\s-]?(\d{4})", re.I)
+NSQ_SPURIOUS = re.compile(r"(?:List\s+of\s+)?[Ss]purious\s+Drugs?.*?[Mm]onth\s+of\s+(\w+)[\s-]?(\d{4})", re.I)
 
 
 def parse_month_year(month, year):
@@ -30,6 +32,10 @@ def classify(title):
         return "cdsco_central", parse_month_year(m.group(1), m.group(2))
     if m := NSQ_STATE.search(title):
         return "cdsco_state", parse_month_year(m.group(1), m.group(2))
+    if m := NSQ_OLD_DRUG_ALERT.search(title):
+        return "cdsco_historical", parse_month_year(m.group(1), m.group(2))
+    if m := NSQ_SPURIOUS.search(title):
+        return "cdsco_spurious", parse_month_year(m.group(1), m.group(2))
     return None, None
 
 

@@ -10,6 +10,25 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nsq -d nsq"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    container_name: nsq-api
+    environment:
+      # Container-to-container hostname is the service name 'db', not localhost.
+      DATABASE_URL: jdbc:postgresql://db:5432/nsq
+      DATABASE_USER: nsq
+      DATABASE_PASS: nsq
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   pgdata:

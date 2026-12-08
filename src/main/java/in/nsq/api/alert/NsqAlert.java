@@ -4,9 +4,12 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -15,7 +18,6 @@ import java.time.OffsetDateTime;
 @Table(name = "nsq_alerts")
 public class NsqAlert {
 
-    // Internal surrogate key — not useful to API consumers.
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @JsonIgnore
@@ -30,9 +32,6 @@ public class NsqAlert {
     @Column(name = "source_type", nullable = false)
     private String sourceType;
 
-    // Field named 'serialNo' to avoid the JavaBeans property-name quirk where
-    // getSNo() resolves to property "SNo". JSON key pinned to "s_no" to match
-    // the PDF column heading despite the global SNAKE_CASE strategy.
     @Column(name = "s_no", nullable = false)
     @JsonProperty("s_no")
     private Integer serialNo;
@@ -58,10 +57,15 @@ public class NsqAlert {
     @Column(name = "nsq_result")
     private String nsqResult;
 
+    // Raw reporter string from the PDF. Kept for backward-compat and as a
+    // fallback when lab_id couldn't be resolved.
     @Column(name = "reported_by")
     private String reportedBy;
 
-    // Load-time metadata, internal.
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "lab_id")
+    private Lab lab;
+
     @Column(name = "extracted_at")
     @JsonIgnore
     private OffsetDateTime extractedAt;
@@ -92,6 +96,8 @@ public class NsqAlert {
     public void setNsqResult(String nsqResult) { this.nsqResult = nsqResult; }
     public String getReportedBy() { return reportedBy; }
     public void setReportedBy(String reportedBy) { this.reportedBy = reportedBy; }
+    public Lab getLab() { return lab; }
+    public void setLab(Lab lab) { this.lab = lab; }
     public OffsetDateTime getExtractedAt() { return extractedAt; }
     public void setExtractedAt(OffsetDateTime extractedAt) { this.extractedAt = extractedAt; }
 }

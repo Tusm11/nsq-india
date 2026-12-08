@@ -5,9 +5,8 @@ import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * CORS for a public, read-only API. Any origin may issue GETs — safe because
- * we have no write endpoints and no cookies/credentials. Lock this down the
- * moment a POST/PUT/DELETE lands.
+ * CORS for a public, read-only API. exposedHeaders lets browser JS actually
+ * read the meta headers set by MetaHeadersFilter.
  */
 @Configuration
 public class CorsConfig implements WebMvcConfigurer {
@@ -18,6 +17,10 @@ public class CorsConfig implements WebMvcConfigurer {
             .allowedOrigins("*")
             .allowedMethods("GET")
             .allowedHeaders("*")
+            .exposedHeaders(
+                "X-Source", "X-Attribution", "X-Api-Version",
+                "X-Coverage-Start", "X-Coverage-End", "X-Data-Freshness"
+            )
             .maxAge(3600);
     }
 }
