@@ -3,6 +3,10 @@
 __pycache__/
 *.pyc
 
+full_dump.sql
+backup.sql
+*.sql.bak
+
 # Java / Maven
 target/
 *.class
