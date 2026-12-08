@@ -2,19 +2,20 @@
 
 Open Data API for India's drug quality (NSQ) alerts, aggregated from CDSCO publications.
 
-CDSCO publishes monthly PDFs listing drug batches that failed quality tests — "Not of Standard Quality." This project scrapes those PDFs, extracts the rows, and serves them as a filterable REST API.
+CDSCO publishes drug batches that failed quality tests - "Not of Standard Quality." Historically these came as monthly PDFs; in 2025 they migrated to a filterable HTML interface at a separate subdomain. This project scrapes both sources and serves them as a filterable REST API.
 
 **Live API:** https://nsq-india.onrender.com
+
 **Interactive docs:** https://nsq-india.onrender.com/swagger-ui.html
 
 ...
 
 ## What's in it
 
-- **3,080 alerts** across March 2013 – June 2025
-- Scraped from CDSCO central + state lab reports
-- Filterable by year, state, product, manufacturer, batch, defect, lab
-- Links back to the original CDSCO PDF on every record
+- **10,300 alerts** across March 2013 – Dec 2026 (and ongoing, updated monthly)
+- Sources: CDSCO PDF archives (pre-2019) + new HTML endpoint (2019–present)
+- Filterable by year, state, product, brand, manufacturer, batch, defect, reporting lab, reporting source (CDSCO lab(central lab)/state lab)
+- Links back to the original CDSCO source on every record
 
 ## Quick use
 
@@ -53,12 +54,23 @@ docker exec -i nsq-postgres psql -U nsq -d nsq < sql/002_source_documents.sql
 docker exec -i nsq-postgres psql -U nsq -d nsq < sql/004_normalize_labs.sql
 # 003 and 005 are backfills that run AFTER ingestion, see step 3
 
-# 3. Ingest from CDSCO (~20 min for full backfill)
+# 3. Run locally 
+docker exec -i nsq-postgres psql -U nsq -d nsq < sql/006_html_scraper_fields.sql
+
+# 4. Ingest from CDSCO (~20 min for full backfill) 
 python -m venv .venv
 .venv\Scripts\activate       # Windows
 # source .venv/bin/activate   # Mac/Linux
 pip install -r requirements.txt
-python scraper/run_pipeline.py
+
+# Full run (HTML scraper + legacy PDF pipeline)
+python scraper/run_pipeline.py --mode all
+
+# HTML only (monthly re-runs; PDF source is frozen)
+python scraper/run_pipeline.py --mode html
+
+# PDF only (backfill pre-2019 or recover from CDSCO regression)
+python scraper/run_pipeline.py --mode pdf
 
 # Then backfill the source_url column and the long-tail lab alias
 docker exec -i nsq-postgres psql -U nsq -d nsq < sql/003_backfill_source_url.sql
@@ -74,13 +86,22 @@ mvnw spring-boot:run
 ## Known limits
 
 - Historical coverage starts March 2013 (CDSCO's own archive)
-- 11 PDFs failed to parse (format drift - tracked as Issue #4)
-- State DCA websites (Telangana, Kerala, Karnataka, etc.) not yet scraped — see Issue #3
-- No OCR, no entity resolution
+- 2019–2024 has overlap between PDF and HTML sources; filter by source_type to pick one
+- Some pre-2019 PDFs fail to parse due to format drift (tracked as Issue)
+- State DCA websites (Telangana, Kerala, Karnataka, etc.) not yet scraped
+- No OCR, no entity resolution beyond lab aliases
 
 ## Data + attribution
 
-Aggregated from [CDSCO's public alerts](https://cdsco.gov.in/opencms/opencms/en/Alerts/). Independent project, not affiliated with CDSCO. Every API record includes `source_url` linking to the original PDF.
+Aggregated from [CDSCO's alerts archive](https://cdsco.gov.in/opencms/opencms/en/Latest-Alerts/) and [CDSCO's NSQ drugs interface](https://cdsco.gov.in/opencms/opencms/en/Notifications/nsq-drugs/). Independent project, not affiliated with CDSCO. Every API record includes source_url linking to the original source.
+
+## If you use this
+
+MIT means you can use this commercially, modify it, and ship it without asking. If you do use it in production or build on it (an app, dashboard, research paper, internal tool), a link back or a mention would mean a lot — it's how I'd find out people are getting value from it.
+
+- **Credit format:** "Drug alerts via [nsq-india](https://github.com/Tusm11/nsq-india) by Abhiram" or similar
+- **Issues, bugs, or missing data:** open an issue on the repo
+- **Using it at scale?** Let me know (open an issue tagged `in-use`) - helps me prioritize uptime and rate limits
 
 ## License
 
