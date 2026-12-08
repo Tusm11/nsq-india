@@ -10,6 +10,7 @@ pdfplumber==0.11.11
 pillow==13.0.0
 psycopg2-binary==2.9.13
 pycparser==3.12
+PySocks==1.7.1
 pypdfium2==5.15.2
 requests==2.34.2
 soupsieve==4.1.4
