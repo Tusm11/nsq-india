@@ -1,4 +1,8 @@
 spring:
+  main:
+    # Beans initialize on first request, not at boot. Cuts cold start on
+    # Render's free tier below the ~90s port-scan window.
+    lazy-initialization: true
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/nsq}
     username: ${DATABASE_USER:nsq}
@@ -7,6 +11,7 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+    defer-datasource-initialization: true
     properties:
       hibernate:
         jdbc:
@@ -32,3 +37,8 @@ management:
   endpoint:
     health:
       show-details: never
+
+logging:
+  level:
+    org.hibernate: WARN
+    org.springframework: WARN

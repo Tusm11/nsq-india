@@ -26,8 +26,11 @@ COPY --from=build /app/target/*.jar app.jar
 
 EXPOSE 8080
 
-# UTC for pgjdbc (Asia/Calcutta alias issue we hit locally doesn't matter here
-# since the image is Linux, but explicit is better).
-ENV JAVA_TOOL_OPTIONS="-Duser.timezone=UTC"
+# JVM tuning for Render's free tier (512MB RAM, slow shared CPU):
+#   -XX:+UseSerialGC   — faster warmup than G1 in small containers
+#   -Xss512k           — smaller thread stacks (default is 1MB)
+#   -XX:MaxRAMPercentage=75  — cap heap at 75% of container memory
+#   -Duser.timezone=UTC      — pgjdbc expects a canonical TZ (not Asia/Calcutta alias)
+ENV JAVA_TOOL_OPTIONS="-XX:+UseSerialGC -Xss512k -XX:MaxRAMPercentage=75 -Duser.timezone=UTC"
 
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
