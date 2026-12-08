@@ -18,10 +18,10 @@ public class OpenApiConfig {
                 .version("v1")
                 .description(
                     "Open API for India's drug quality (NSQ) alerts, aggregated from CDSCO publications.\n\n" +
-                    "**3,080 alerts**, March 2013 - June 2025. Filter by year, state, product, " +
-                    "manufacturer, batch, defect, lab, or any combination.\n\n" +
-                    "Data is sourced from CDSCO's public PDFs. Updated daily. " +
-                    "Each record's `source_url` links back to the original PDF."
+                    "**~10,300 alerts**, March 2013 - present. Filter by year, state, product, brand, " +
+                    "manufacturer, batch, defect, reporting lab, or reporting source.\n\n" +
+                    "Sources: CDSCO's legacy PDF monthlies (pre-2019) and CDSCO's newer HTML endpoint (2019-present). " +
+                    "Updated monthly via scheduled scraper. Each record's `source_url` links back to the original source."
                 )
                 .contact(new Contact()
                     .name("Abhiram")
