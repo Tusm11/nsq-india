@@ -1,8 +1,13 @@
 # nsq-india
 
-Open API for India's drug quality (NSQ) alerts, aggregated from CDSCO publications.
+Open Data API for India's drug quality (NSQ) alerts, aggregated from CDSCO publications.
 
 CDSCO publishes monthly PDFs listing drug batches that failed quality tests — "Not of Standard Quality." This project scrapes those PDFs, extracts the rows, and serves them as a filterable REST API.
+
+**Live API:** https://nsq-india.onrender.com
+**Interactive docs:** https://nsq-india.onrender.com/swagger-ui.html
+
+...
 
 ## What's in it
 
@@ -69,7 +74,7 @@ mvnw spring-boot:run
 ## Known limits
 
 - Historical coverage starts March 2013 (CDSCO's own archive)
-- 11 PDFs failed to parse (format drift — tracked as Issue #4)
+- 11 PDFs failed to parse (format drift - tracked as Issue #4)
 - State DCA websites (Telangana, Kerala, Karnataka, etc.) not yet scraped — see Issue #3
 - No OCR, no entity resolution
 
