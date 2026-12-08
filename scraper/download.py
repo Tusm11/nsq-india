@@ -7,13 +7,16 @@ with error_message otherwise.
 """
 
 import hashlib
+import os
 import re
 import requests
 import psycopg2
 from pathlib import Path
 from urllib.parse import urljoin
 
-DB_DSN = "dbname=nsq user=nsq password=nsq host=localhost"
+DB_DSN = os.environ.get(
+    "NSQ_DSN", "host=localhost port=5432 dbname=nsq user=nsq password=nsq"
+)
 PDF_DIR = Path("pdfs")
 TIMEOUT = 60
 REFERER = "https://cdsco.gov.in/opencms/opencms/en/Latest-Alerts/"

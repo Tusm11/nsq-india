@@ -4,6 +4,7 @@ parse the period from each title, and insert new URLs into source_documents.
 Already-seen URLs are skipped silently via ON CONFLICT (url) DO NOTHING.
 """
 
+import os
 import re
 import requests
 import psycopg2
@@ -12,7 +13,9 @@ from datetime import datetime
 from urllib.parse import urljoin
 
 CDSCO_ALERTS_URL = "https://cdsco.gov.in/opencms/opencms/en/Alerts/"
-DB_DSN = "dbname=nsq user=nsq password=nsq host=localhost"
+DB_DSN = os.environ.get(
+    "NSQ_DSN", "host=localhost port=5432 dbname=nsq user=nsq password=nsq"
+)
 
 NSQ_CENTRAL = re.compile(r"CDSCO\s+NSQ\s+ALERT.*?MONTH\s+OF\s+(\w+)[\s-]?(\d{4})", re.I)
 NSQ_STATE = re.compile(r"STATE\s+NSQ\s+ALERT.*?MONTH\s+OF\s+(\w+)[\s-]?(\d{4})", re.I)
@@ -21,10 +24,12 @@ NSQ_SPURIOUS = re.compile(r"(?:List\s+of\s+)?[Ss]purious\s+Drugs?.*?[Mm]onth\s+o
 
 
 def parse_month_year(month, year):
-    try:
-        return datetime.strptime(f"{month} {year}", "%B %Y").date()
-    except ValueError:
-        return None
+    for fmt in ("%B %Y", "%b %Y"):
+        try:
+            return datetime.strptime(f"{month} {year}", fmt).date()
+        except ValueError:
+            continue
+    return None
 
 
 def classify(title):

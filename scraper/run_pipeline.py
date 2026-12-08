@@ -3,6 +3,7 @@ Single-command orchestrator: discover -> download -> process -> normalize.
 Fast/cheap stages first. Any stage that exits non-zero stops the pipeline.
 """
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -11,7 +12,9 @@ import psycopg2
 
 HERE = Path(__file__).parent
 PYTHON = sys.executable
-DB_DSN = "dbname=nsq user=nsq password=nsq host=localhost"
+DB_DSN = os.environ.get(
+    "NSQ_DSN", "host=localhost port=5432 dbname=nsq user=nsq password=nsq"
+)
 
 STEPS = [
     HERE / "discover.py",
@@ -44,6 +47,7 @@ def normalize_labs():
 
 
 def main():
+    # Child scripts inherit NSQ_DSN from this process's env.
     for script in STEPS:
         result = subprocess.run([PYTHON, str(script)])
         if result.returncode != 0:

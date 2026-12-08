@@ -3,12 +3,15 @@ Run loader.py on every status='downloaded' NSQ PDF and flip its row to 'processe
 Failures are captured in error_message. Closes the discover -> download -> process chain.
 """
 
+import os
 import subprocess
 import sys
 import psycopg2
 from pathlib import Path
 
-DB_DSN = "dbname=nsq user=nsq password=nsq host=localhost"
+DB_DSN = os.environ.get(
+    "NSQ_DSN", "host=localhost port=5432 dbname=nsq user=nsq password=nsq"
+)
 
 
 def mark_failed(cur, id_, msg):
@@ -48,6 +51,8 @@ def main():
             # Subprocess isolates loader crashes (bad PDF, OOM in pdfplumber)
             # from the orchestrator. The ~300ms per-PDF startup overhead is
             # irrelevant at this scale.
+            # NSQ_DSN env var is inherited by the child, so loader.py uses the
+            # same DB as we do.
             result = subprocess.run(
                 [
                     sys.executable, "loader.py",
