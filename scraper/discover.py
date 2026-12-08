@@ -2,20 +2,30 @@
 Discover CDSCO NSQ PDFs: scrape the alerts page, classify central vs state,
 parse the period from each title, and insert new URLs into source_documents.
 Already-seen URLs are skipped silently via ON CONFLICT (url) DO NOTHING.
+
+Uses Indian HTTP proxies when NSQ_USE_PROXIES=1 (set on GitHub Actions where
+the runner is geo-blocked from cdsco.gov.in).
 """
 
 import os
 import re
+import sys
+from datetime import datetime
+from urllib.parse import urljoin
+
 import requests
 import psycopg2
 from bs4 import BeautifulSoup
-from datetime import datetime
-from urllib.parse import urljoin
+
+# Local import: proxy_helper lives next to this file
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from proxy_helper import get_working_proxies, fetch_with_retry
 
 CDSCO_ALERTS_URL = "https://cdsco.gov.in/opencms/opencms/en/Alerts/"
 DB_DSN = os.environ.get(
     "NSQ_DSN", "host=localhost port=5432 dbname=nsq user=nsq password=nsq"
 )
+USE_PROXIES = os.environ.get("NSQ_USE_PROXIES", "0") == "1"
 
 NSQ_CENTRAL = re.compile(r"CDSCO\s+NSQ\s+ALERT.*?MONTH\s+OF\s+(\w+)[\s-]?(\d{4})", re.I)
 NSQ_STATE = re.compile(r"STATE\s+NSQ\s+ALERT.*?MONTH\s+OF\s+(\w+)[\s-]?(\d{4})", re.I)
@@ -74,12 +84,23 @@ def iter_rows(html):
 
 
 def main():
-    r = requests.get(
+    headers = {"User-Agent": "nsq-india-bot/0.1"}
+    proxies_list = None
+
+    if USE_PROXIES:
+        # Over-sample: only need 1 working proxy for discover, but test 150 so
+        # download.py (which runs next) has a pre-warmed pool.
+        proxies_list = get_working_proxies(limit=50, test_max=150)
+        if not proxies_list:
+            raise RuntimeError("No working Indian proxies found")
+
+    r = fetch_with_retry(
         CDSCO_ALERTS_URL,
+        headers=headers,
         timeout=30,
-        headers={"User-Agent": "nsq-india-bot/0.1"},
+        proxies_list=proxies_list,
+        max_attempts=10 if proxies_list else 1,
     )
-    r.raise_for_status()
 
     conn = psycopg2.connect(DB_DSN)
     seen, new = 0, 0

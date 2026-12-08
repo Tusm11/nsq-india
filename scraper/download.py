@@ -1,22 +1,30 @@
 """
-Download every discovered/failed NSQ PDF with a browser-like session: visit the
-alerts page first to capture any cookies CDSCO drops, then fetch each PDF with a
-full header set. Verifies the response is actually a PDF (CDSCO sometimes returns
-HTML error pages with 200 OK). Flips row to 'downloaded' on success, 'failed'
-with error_message otherwise.
+Download every discovered/failed NSQ PDF. Verifies response is a PDF (CDSCO
+sometimes returns HTML iframe wrappers). Flips row to 'downloaded' on success,
+'failed' with error_message otherwise.
+
+Uses Indian HTTP proxies when NSQ_USE_PROXIES=1 (set on GitHub Actions where
+the runner is geo-blocked). Rotates through proxies on per-PDF failure.
 """
 
 import hashlib
 import os
 import re
-import requests
-import psycopg2
+import sys
 from pathlib import Path
 from urllib.parse import urljoin
+
+import requests
+import psycopg2
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from proxy_helper import get_working_proxies, fetch_with_retry
 
 DB_DSN = os.environ.get(
     "NSQ_DSN", "host=localhost port=5432 dbname=nsq user=nsq password=nsq"
 )
+USE_PROXIES = os.environ.get("NSQ_USE_PROXIES", "0") == "1"
+
 PDF_DIR = Path("pdfs")
 TIMEOUT = 60
 REFERER = "https://cdsco.gov.in/opencms/opencms/en/Latest-Alerts/"
@@ -39,13 +47,6 @@ BROWSER_HEADERS = {
 }
 
 
-def new_session():
-    s = requests.Session()
-    s.headers.update(BROWSER_HEADERS)
-    s.get(REFERER, timeout=TIMEOUT)
-    return s
-
-
 def target_path(source_type, source_period, url):
     folder = PDF_DIR / source_type
     folder.mkdir(parents=True, exist_ok=True)
@@ -56,12 +57,16 @@ def target_path(source_type, source_period, url):
     return folder / name
 
 
-def download_one(session, doc):
-    r = session.get(doc["url"], timeout=TIMEOUT)
-    r.raise_for_status()
+def download_one(doc, proxies_list):
+    r = fetch_with_retry(
+        doc["url"],
+        headers=BROWSER_HEADERS,
+        timeout=TIMEOUT,
+        proxies_list=proxies_list,
+        max_attempts=5 if proxies_list else 1,
+    )
     ct = r.headers.get("Content-Type", "").lower()
-    # CDSCO's download_file_division.jsp returns an HTML page wrapping the real
-    # PDF in an iframe. Follow that one level of indirection.
+    # CDSCO's download_file_division.jsp returns an HTML iframe wrapper.
     if "pdf" not in ct:
         body = r.text
         if "html" in ct and "<iframe" in body.lower():
@@ -69,13 +74,20 @@ def download_one(session, doc):
             if not m:
                 raise RuntimeError("iframe wrapper present but no src found")
             inner = urljoin(doc["url"], m.group(1))
-            r = session.get(inner, timeout=TIMEOUT, stream=True)
-            r.raise_for_status()
+            r = fetch_with_retry(
+                inner,
+                headers=BROWSER_HEADERS,
+                timeout=TIMEOUT,
+                proxies_list=proxies_list,
+                max_attempts=5 if proxies_list else 1,
+                stream=True,
+            )
             ct = r.headers.get("Content-Type", "").lower()
             if "pdf" not in ct:
                 raise RuntimeError(f"iframe target returned content-type: {ct}")
         else:
             raise RuntimeError(f"unexpected content-type: {ct}")
+
     path = target_path(doc["source_type"], doc["source_period"], doc["url"])
     hasher = hashlib.sha256()
     size = 0
@@ -101,12 +113,16 @@ def main():
     rows = cur.fetchall()
     print(f"download: {len(rows)} to fetch")
 
-    session = new_session()
+    proxies_list = None
+    if USE_PROXIES and rows:
+        proxies_list = get_working_proxies(limit=50, test_max=200)
+        if not proxies_list:
+            raise RuntimeError("No working Indian proxies found")
 
     for id_, source_type, title, url, period in rows:
         doc = {"source_type": source_type, "url": url, "source_period": period}
         try:
-            path, sha, size = download_one(session, doc)
+            path, sha, size = download_one(doc, proxies_list)
             cur.execute("""
                 UPDATE source_documents
                 SET status='downloaded', downloaded_at=now(),
