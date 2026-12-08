@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NSQ India API</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+            max-width: 720px;
+            margin: 60px auto;
+            padding: 0 24px;
+            line-height: 1.6;
+            color: #222;
+        }
+        h1 { margin-bottom: 4px; }
+        .tag { color: #666; font-size: 0.95em; }
+        h2 { margin-top: 36px; }
+        code {
+            background: #f4f4f4;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 0.9em;
+        }
+        pre {
+            background: #f4f4f4;
+            padding: 14px 16px;
+            border-radius: 5px;
+            overflow-x: auto;
+            font-size: 0.88em;
+            border-left: 3px solid #2a7;
+        }
+        a { color: #2a7; }
+        ul { padding-left: 20px; }
+        .footer { margin-top: 48px; color: #888; font-size: 0.85em; border-top: 1px solid #eee; padding-top: 16px; }
+    </style>
+</head>
+<body>
+    <h1>NSQ India API</h1>
+    <p class="tag">Open API for India's drug quality (NSQ) alerts, aggregated from CDSCO publications.</p>
+    <p><strong>3,080 alerts</strong>, March 2013 - June 2025. Filter by year, state, product, manufacturer, batch, or defect.</p>
+
+    <h2>Try it live</h2>
+    <p><a href="/swagger-ui.html"><strong>Interactive docs (Swagger UI) &rarr;</strong></a></p>
+
+    <h2>Quick examples</h2>
+    <pre>curl https://nsq-india.onrender.com/alerts?manufacturer=paksons&amp;size=3</pre>
+    <pre>curl https://nsq-india.onrender.com/alerts?state=telangana&amp;size=3</pre>
+    <pre>curl https://nsq-india.onrender.com/alerts?year=2023&amp;defect=dissolution</pre>
+    <pre>curl https://nsq-india.onrender.com/alerts/stats</pre>
+
+    <h2>Endpoints</h2>
+    <ul>
+        <li><code>GET /alerts</code> &mdash; list with filters + pagination</li>
+        <li><code>GET /alerts/{id}</code> &mdash; single alert</li>
+        <li><code>GET /alerts/stats</code> &mdash; totals + date range</li>
+        <li><code>GET /actuator/health</code> &mdash; liveness check</li>
+    </ul>
+
+    <h2>Filters on /alerts</h2>
+    <p><code>year</code>, <code>since</code>, <code>state</code>, <code>product</code>, <code>manufacturer</code>, <code>batch</code>, <code>defect</code>, <code>sourceType</code>, <code>reportedBy</code>, <code>page</code>, <code>size</code>. Combinable.</p>
+
+    <h2>Notes</h2>
+    <ul>
+        <li>Rate limit: 60 req/min per IP</li>
+        <li>Free, no signup required</li>
+        <li>Data source: <a href="https://cdsco.gov.in/opencms/opencms/en/Alerts/">CDSCO public PDFs</a>; independent aggregation</li>
+        <li>State DCA sites (Telangana, Kerala, etc.) not yet included</li>
+    </ul>
+
+    <div class="footer">
+        <a href="https://github.com/Tusm11/nsq-india">Source on GitHub &rarr;</a> &middot; MIT License
+    </div>
+</body>
+</html>
