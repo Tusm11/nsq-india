@@ -1,8 +1,17 @@
 """
-Single-command orchestrator: discover -> download -> process -> normalize.
-Fast/cheap stages first. Any stage that exits non-zero stops the pipeline.
+Orchestrator for both scraper pipelines.
+
+Modes:
+  --mode pdf   : discover -> download -> process (old monthly PDF alerts,
+                 still used for pre-2019 backfill or CDSCO rollback)
+  --mode html  : scrape the new /Notifications/nsq-drugs/ HTML endpoint
+                 (2019-present, the primary source going forward)
+  --mode all   : run html then pdf (default)
+
+After scrapers, runs lab normalization (idempotent).
 """
 
+import argparse
 import os
 import subprocess
 import sys
@@ -16,11 +25,13 @@ DB_DSN = os.environ.get(
     "NSQ_DSN", "host=localhost port=5432 dbname=nsq user=nsq password=nsq"
 )
 
-STEPS = [
+PDF_STEPS = [
     HERE / "discover.py",
     HERE / "download.py",
     HERE / "process.py",
 ]
+
+HTML_STEP = HERE / "html_scraper.py"
 
 # Idempotent: re-matches every unresolved row against lab.aliases on every run.
 # Uses whitespace-collapsed, alphanumeric-only comparison so character-spaced
@@ -46,12 +57,34 @@ def normalize_labs():
             print(f"normalize: {cur.rowcount} row(s) resolved")
 
 
-def main():
-    # Child scripts inherit NSQ_DSN from this process's env.
-    for script in STEPS:
+def run_pdf():
+    for script in PDF_STEPS:
         result = subprocess.run([PYTHON, str(script)])
         if result.returncode != 0:
             sys.exit(result.returncode)
+
+
+def run_html():
+    result = subprocess.run([PYTHON, str(HTML_STEP)])
+    if result.returncode != 0:
+        sys.exit(result.returncode)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--mode",
+        choices=["pdf", "html", "all"],
+        default="all",
+        help="Which scraper(s) to run (default: all)",
+    )
+    args = parser.parse_args()
+
+    if args.mode in ("html", "all"):
+        run_html()
+    if args.mode in ("pdf", "all"):
+        run_pdf()
+
     normalize_labs()
 
 
